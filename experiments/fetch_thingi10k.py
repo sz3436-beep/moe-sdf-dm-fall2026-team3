@@ -28,6 +28,11 @@ def main(argv=None):
     ap.add_argument("--cache-dir", default=None, help="where the thingi10k package keeps its download")
     args = ap.parse_args(argv)
 
+    sel = Path(args.out) / "selection.csv"
+    if sel.exists() and sum(1 for _ in sel.open()) - 1 >= args.n:
+        print(f"{sel} already lists {args.n} models; nothing to do")
+        return
+
     import thingi10k
     import trimesh
 
