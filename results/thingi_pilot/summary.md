@@ -10,5 +10,5 @@ Gaussian modulation). Preprocessing: 40/40 shapes ok (winding-number sign, sign 
 | mlp_param | 49.2k | 8.24 ± 2.7 | 0.774 ± 0.14 | 0.888 ± 0.03 | 0.849 | 4.54 ± 2.0 | 0.71 | 15 |
 | moe | 49.4k | 10.45 ± 2.6 | 0.694 ± 0.14 | 0.826 ± 0.08 | 0.813 | 5.71 ± 2.1 | 12.29 | 86 |
 
-Per shape, MoE is behind the parameter-matched MLP on 5/5 shapes in Chamfer and F-score
+Per shape, MoE is behind the parameter-matched MLP on 4/5 shapes in Chamfer and F-score
 (tie on 741532).
