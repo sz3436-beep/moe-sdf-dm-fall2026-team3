@@ -123,6 +123,23 @@ def primitive_mesh(name):
     return normalize_mesh(mesh)
 
 
+def winding_number(mesh, points) -> np.ndarray:
+    """Generalized winding number of each point w.r.t. the mesh (libigl, fast approximation)."""
+    try:
+        import igl
+    except ImportError as e:  # optional dependency, only needed for sign_method="winding"
+        raise ImportError("sign_method='winding' needs libigl: pip install libigl") from e
+    v = np.ascontiguousarray(mesh.vertices, dtype=np.float64)
+    f = np.ascontiguousarray(mesh.faces, dtype=np.int64)
+    q = np.ascontiguousarray(points, dtype=np.float64)
+    # The function name differs between libigl Python releases.
+    for name in ("fast_winding_number_for_meshes", "fast_winding_number", "winding_number"):
+        fn = getattr(igl, name, None)
+        if fn is not None:
+            return np.asarray(fn(v, f, q)).reshape(-1)
+    raise ImportError("this libigl version has no winding-number function")
+
+
 def mesh_sdf(mesh, points, signed=True, sign_method="auto"):
     """SDF of points w.r.t. a mesh, positive outside.
 
@@ -130,6 +147,8 @@ def mesh_sdf(mesh, points, signed=True, sign_method="auto"):
       "contains" - inside/outside test by ray casting; needs a watertight mesh.
       "normal"   - sign of n_f^T (x - closest point) using the closest face's normal;
                    works on non-watertight meshes but can be wrong near thin parts.
+      "winding"  - generalized winding number > 1/2 (needs `pip install libigl`); robust
+                   on meshes with small holes or self-intersections (ShapeNet, Thingi10K).
       "auto"     - "contains" if the mesh is watertight, else "normal".
     """
     import trimesh
@@ -141,6 +160,8 @@ def mesh_sdf(mesh, points, signed=True, sign_method="auto"):
         sign_method = "contains" if mesh.is_watertight else "normal"
     if sign_method == "contains":
         inside = mesh.contains(points)
+    elif sign_method == "winding":
+        inside = winding_number(mesh, points) > 0.5
     elif sign_method == "normal":
         inside = np.einsum("ij,ij->i", points - closest, mesh.face_normals[tri]) < 0
     else:

@@ -1,0 +1,212 @@
+"""Part (d): ShapeNet / Thingi10K loading and preprocessing (report Sec. 4, "Datasets").
+
+Pipeline for one mesh (`prepare_shape`):
+  1. load and normalize into [-0.9, 0.9]^3 (data.normalize_mesh, same as Parts (a)-(c));
+  2. clean: merge duplicate vertices, drop degenerate / duplicate faces, make the face
+     winding consistent (trimesh.repair.fix_normals);
+  3. choose the inside/outside test:
+       watertight mesh      -> ray casting ("contains"), exact;
+       not watertight       -> generalized winding number ("winding", needs libigl);
+       neither possible     -> the shape is skipped (we never fall back to the unreliable
+                               closest-face-normal sign);
+  4. sample surface points with *outward* normals. Face normals of ShapeNet meshes are often
+     flipped; for non-watertight meshes each sample normal is oriented with the winding
+     number (pointing from inside to outside). The first-order experts n_j^T (x - p_j) and the
+     curvature estimate of Part (b) both depend on this orientation;
+  5. compute ground truth and store everything in one .npz:
+       training pool   surface_points/normals, volume_points/sdf      (seed s)
+       evaluation      volume points/sdf from an independent draw     (seed s + 10000)
+                       gt_surface_points/normals (dense, for Chamfer / F-score / NC)
+                       iou_points/sdf (uniform in [-1, 1]^3, for IoU)
+"""
+
+import csv
+import time
+from pathlib import Path
+
+import numpy as np
+
+from .data import DEFAULT_NOISE_SCALES, ShapeData, _near_and_box, mesh_sdf, normalize_mesh, winding_number
+
+MESH_EXTENSIONS = (".obj", ".off", ".ply", ".stl")
+
+# ShapeNetCore synset ids of common categories.
+SHAPENET_SYNSETS = {
+    "airplane": "02691156", "bench": "02828884", "cabinet": "02933112", "car": "02958343",
+    "chair": "03001627", "display": "03211117", "lamp": "03636649", "loudspeaker": "03691459",
+    "rifle": "04090263", "sofa": "04256520", "table": "04379243", "telephone": "04401088",
+    "watercraft": "04530566",
+}
+
+
+# ------------------------------------------------------------------- discovery
+def find_meshes(root, dataset: str, categories=None):
+    """List (shape_id, path, category) for a dataset folder.
+
+    shapenet:  ShapeNetCore v2 (<synset>/<id>/models/model_normalized.obj) or v1 (<synset>/<id>/model.obj);
+               `categories` are names from SHAPENET_SYNSETS or raw synset ids.
+    thingi10k: any mesh file below root (e.g. Thingi10K/raw_meshes/<id>.stl); category "thingi10k".
+    folder:    any mesh file below root; the category is the parent folder name.
+    builtin:   the meshes of `builtin_mesh` (root is ignored; `categories` selects shapes), for smoke tests.
+    """
+    root = Path(root)
+    out = []
+    if dataset == "shapenet":
+        synsets = [SHAPENET_SYNSETS.get(c, c) for c in categories] if categories else sorted(
+            p.name for p in root.iterdir() if p.is_dir())
+        name_of = {v: k for k, v in SHAPENET_SYNSETS.items()}
+        for syn in synsets:
+            for model_dir in sorted((root / syn).glob("*")):
+                for rel in ("models/model_normalized.obj", "model.obj"):
+                    if (model_dir / rel).exists():
+                        out.append((f"{syn}_{model_dir.name}", model_dir / rel, name_of.get(syn, syn)))
+                        break
+    elif dataset == "builtin":
+        out = [(name, name, "builtin") for name in (categories or BUILTIN_SHAPES)]
+    elif dataset in ("thingi10k", "folder"):
+        for p in sorted(root.rglob("*")):
+            if p.suffix.lower() in MESH_EXTENSIONS:
+                cat = "thingi10k" if dataset == "thingi10k" else p.parent.name
+                out.append((p.stem if dataset == "thingi10k" else f"{cat}_{p.stem}", p, cat))
+    else:
+        raise ValueError(f"unknown dataset {dataset!r}; use shapenet, thingi10k, folder or builtin")
+    return out
+
+
+BUILTIN_SHAPES = ("sphere", "box", "cylinder", "capsule")
+
+
+def builtin_mesh(name):
+    """Small watertight meshes for smoke tests of the whole pipeline (no dataset download needed)."""
+    import trimesh
+
+    from .data import primitive_mesh
+
+    if name in ("box", "cylinder"):
+        return primitive_mesh(name)
+    if name == "sphere":
+        return normalize_mesh(trimesh.creation.icosphere(subdivisions=4, radius=0.5))
+    if name == "capsule":
+        return normalize_mesh(trimesh.creation.capsule(height=0.8, radius=0.25))
+    raise ValueError(f"unknown builtin shape {name!r}; available: {BUILTIN_SHAPES}")
+
+
+# ------------------------------------------------------------------- cleaning
+def clean_mesh(mesh):
+    """Merge vertices, drop degenerate/duplicate faces and make the winding consistent. In place."""
+    import trimesh
+
+    mesh.merge_vertices()
+    if hasattr(mesh, "nondegenerate_faces"):  # trimesh >= 4
+        mesh.update_faces(mesh.nondegenerate_faces())
+        mesh.update_faces(mesh.unique_faces())
+    else:  # older trimesh
+        mesh.remove_degenerate_faces()
+        mesh.remove_duplicate_faces()
+    mesh.remove_unreferenced_vertices()
+    trimesh.repair.fix_normals(mesh)  # consistent winding; outward if the mesh is watertight
+    return mesh
+
+
+def _has_libigl() -> bool:
+    try:
+        import igl  # noqa: F401
+        return True
+    except ImportError:
+        return False
+
+
+def choose_sign_method(mesh, requested: str = "auto") -> str | None:
+    """'contains' for watertight meshes, else 'winding' if libigl is installed, else None (skip)."""
+    if requested != "auto":
+        return requested
+    if mesh.is_watertight:
+        return "contains"
+    return "winding" if _has_libigl() else None
+
+
+def surface_samples(mesh, n: int, seed: int, sign_method: str, eps: float = 1e-3):
+    """Area-uniform surface samples with outward unit normals.
+
+    For the winding-number method, each face normal is flipped where the winding number
+    is larger on its positive side (i.e. the normal points inwards).
+    """
+    import trimesh
+
+    pts, fi = trimesh.sample.sample_surface(mesh, n, seed=seed)
+    nrm = np.asarray(mesh.face_normals[fi], dtype=np.float64)
+    if sign_method == "winding":
+        w_plus = winding_number(mesh, pts + eps * nrm)
+        w_minus = winding_number(mesh, pts - eps * nrm)
+        nrm[w_plus > w_minus] *= -1
+    nrm /= np.linalg.norm(nrm, axis=1, keepdims=True).clip(1e-12)
+    return pts.astype(np.float32), nrm.astype(np.float32)
+
+
+# ------------------------------------------------------------------ preparation
+def prepare_shape(path, out_file, n_surface=100_000, n_near=100_000, n_box=25_000, n_eval_near=20_000, n_eval_box=5_000,
+                  n_gt_surface=200_000, n_iou=100_000, noise_scales=DEFAULT_NOISE_SCALES, box=1.0, sign_method="auto",
+                  require_watertight=False, seed=0) -> dict:
+    """Preprocess one mesh into `out_file` (.npz). Returns an info dict (status 'ok' or 'skipped: ...')."""
+    import trimesh
+
+    t0 = time.time()
+    mesh = path.copy() if isinstance(path, trimesh.Trimesh) else trimesh.load(path, force="mesh")
+    if len(mesh.faces) == 0:
+        return {"status": "skipped: empty mesh"}
+    mesh = clean_mesh(normalize_mesh(mesh))
+    info = {"n_faces": int(len(mesh.faces)), "watertight": bool(mesh.is_watertight),
+            "n_components": int(len(mesh.split(only_watertight=False)))}
+    if require_watertight and not mesh.is_watertight:
+        return {**info, "status": "skipped: not watertight"}
+    method = choose_sign_method(mesh, sign_method)
+    if method is None:
+        return {**info, "status": "skipped: not watertight and libigl not installed"}
+    info["sign_method"] = method
+
+    rng = np.random.default_rng(seed)
+    sp, sn = surface_samples(mesh, n_surface, seed, method)
+    vol = _near_and_box(sp, n_near, n_box, noise_scales, box, rng)
+    vsdf = mesh_sdf(mesh, vol, sign_method=method)
+
+    rng_e = np.random.default_rng(seed + 10_000)
+    gp, gn = surface_samples(mesh, n_gt_surface, seed + 10_000, method)
+    evol = _near_and_box(gp, n_eval_near, n_eval_box, noise_scales, box, rng_e)
+    esdf = mesh_sdf(mesh, evol, sign_method=method)
+    iou_pts = rng_e.uniform(-box, box, size=(n_iou, 3)).astype(np.float32)
+    iou_sdf = mesh_sdf(mesh, iou_pts, sign_method=method)
+
+    # Sanity check of the sign: the surface samples' outward offsets must test as outside.
+    probe = mesh_sdf(mesh, sp[:2000] + 0.01 * sn[:2000], sign_method=method)
+    info["sign_check"] = float((probe > 0).mean())
+
+    out_file = Path(out_file)
+    out_file.parent.mkdir(parents=True, exist_ok=True)
+    np.savez_compressed(out_file, surface_points=sp, surface_normals=sn, volume_points=vol, volume_sdf=vsdf,
+                        eval_volume_points=evol, eval_volume_sdf=esdf, gt_surface_points=gp, gt_surface_normals=gn,
+                        iou_points=iou_pts, iou_sdf=iou_sdf)
+    info.update(status="ok", seconds=round(time.time() - t0, 1),
+                inside_fraction=float((iou_sdf < 0).mean()))
+    return info
+
+
+def load_prepared(npz_file):
+    """Return (ShapeData for training, evaluation dict for evaluate.evaluate_all)."""
+    z = np.load(npz_file)
+    name = Path(npz_file).stem
+    shape = ShapeData(z["surface_points"], z["surface_normals"], z["volume_points"], z["volume_sdf"], name)
+    ev = {"volume_points": z["eval_volume_points"], "volume_sdf": z["eval_volume_sdf"],
+          "gt_surface_points": z["gt_surface_points"], "gt_surface_normals": z["gt_surface_normals"],
+          "iou_points": z["iou_points"], "iou_sdf": z["iou_sdf"]}
+    return shape, ev
+
+
+def read_index(data_dir):
+    """Rows of <data_dir>/index.csv with status 'ok'."""
+    path = Path(data_dir) / "index.csv"
+    with path.open() as f:
+        return [r for r in csv.DictReader(f) if r["status"] == "ok"]
+
+
+__all__ = ["find_meshes", "clean_mesh", "choose_sign_method", "surface_samples", "prepare_shape", "load_prepared",
+           "read_index", "builtin_mesh", "SHAPENET_SYNSETS", "BUILTIN_SHAPES"]

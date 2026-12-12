@@ -6,3 +6,6 @@ threadpoolctl
 trimesh
 rtree
 pytest
+scikit-image
+# optional: generalized winding numbers for non-watertight meshes (ShapeNet)
+# libigl

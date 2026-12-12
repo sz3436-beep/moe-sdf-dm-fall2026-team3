@@ -47,20 +47,25 @@ def evaluate(model, shape: ShapeData, device, chunk=4096, near_band=0.05) -> dic
 
 def train(shape: ShapeData, model_cfg: ModelConfig, loss_cfg: LossConfig, K=128, anchor_method="uniform", steps=2000, lr=1e-3,
           batch_volume=2048, batch_surface=512, seed=0, device="auto", log_every=100, sigma_init=None, verbose=True,
-          anchors=None):
+          anchors=None, model=None):
     """Train one model; returns (model, history). Usable from notebooks and other parts' scripts.
 
     anchors: optional precomputed (p, n); then K and anchor_method are ignored.
     sigma_init: optional per-anchor initial widths, shape (K,).
+    model: optional prebuilt network (Part (d): plain-MLP baseline, shared-basis model of
+           Part (c), ...). Then model_cfg, K, anchor_method, anchors and sigma_init are
+           ignored; any module mapping (N, 3) -> (N,) works with the same loss.
     """
     torch.manual_seed(seed)
     rng = np.random.default_rng(seed)
     dev = pick_device(device)
-    if anchors is None:
-        p, n = select_anchors(shape.surface_points, shape.surface_normals, K, method=anchor_method, seed=seed)
-    else:
-        p, n = anchors
-    model = MoESDF(p, n, model_cfg, sigma_init=sigma_init).to(dev)
+    if model is None:
+        if anchors is None:
+            p, n = select_anchors(shape.surface_points, shape.surface_normals, K, method=anchor_method, seed=seed)
+        else:
+            p, n = anchors
+        model = MoESDF(p, n, model_cfg, sigma_init=sigma_init)
+    model = model.to(dev)
     opt = torch.optim.Adam(model.parameters(), lr=lr)
     sched = torch.optim.lr_scheduler.CosineAnnealingLR(opt, T_max=steps)
     history, t0 = [], time.time()

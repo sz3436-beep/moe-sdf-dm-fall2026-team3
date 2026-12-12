@@ -1,0 +1,96 @@
+"""Part (d): baseline, data preparation and the experiment driver (needs torch and trimesh)."""
+
+import csv
+
+import numpy as np
+import pytest
+import torch
+
+from moe_sdf import LossConfig, ModelConfig, load_shape
+from moe_sdf.baseline import (MLPSDF, count_params, matched_baselines, mlp_macs, mlp_params, moe_query_macs,
+                              width_for_macs, width_for_params)
+from moe_sdf.datasets import builtin_mesh, load_prepared, prepare_shape
+from moe_sdf.evaluate import torch_query_fn
+from moe_sdf.model import MoESDF
+from moe_sdf.train import train
+
+
+def test_mlp_param_formula_and_matching():
+    for h, layers in [(16, 2), (64, 8), (100, 5)]:
+        assert count_params(MLPSDF(h, layers)) == mlp_params(h, layers)
+    w = width_for_params(50_000, layers=8)
+    assert abs(mlp_params(w, 8) - 50_000) <= mlp_params(w + 1, 8) - mlp_params(w, 8)
+    w = width_for_macs(1_000_000, layers=8)
+    assert abs(mlp_macs(w, 8) - 1_000_000) <= mlp_macs(w + 1, 8) - mlp_macs(w, 8)
+
+
+def test_matched_baselines_against_moe():
+    cfg = ModelConfig()
+    K = 64
+    moe = MoESDF(torch.randn(K, 3), torch.randn(K, 3), cfg)
+    m = matched_baselines(moe, cfg, K)
+    assert m["params_target"] == count_params(moe)
+    assert m["macs_target"] == moe_query_macs(cfg, K)
+    assert m["compute_matched_width"] > m["param_matched_width"]  # MoE spends more compute per parameter
+
+
+def test_geometric_init_is_close_to_a_sphere():
+    torch.manual_seed(0)
+    net = MLPSDF(hidden=256, layers=4, init_radius=0.5)
+    x = torch.randn(2000, 3)
+    with torch.no_grad():
+        f = net(x)
+    target = x.norm(dim=1) - 0.5
+    assert (f - target).abs().mean() < 0.1
+
+
+def test_train_accepts_a_prebuilt_baseline():
+    shape = load_shape("sphere", n_surface=2000, n_near=2000, n_box=500)
+    model, hist = train(shape, ModelConfig(), LossConfig(), steps=20, batch_volume=256, batch_surface=64, device="cpu",
+                        verbose=False, model=MLPSDF(hidden=32, layers=3))
+    assert isinstance(model, MLPSDF) and np.isfinite(hist[-1]["total"])
+    f = torch_query_fn(model)(np.zeros((5, 3), np.float32))
+    assert f.shape == (5,)
+
+
+def test_prepare_shape_box(tmp_path):
+    info = prepare_shape(builtin_mesh("box"), tmp_path / "box.npz", n_surface=3000, n_near=3000, n_box=1000,
+                         n_eval_near=2000, n_eval_box=500, n_gt_surface=5000, n_iou=5000)
+    assert info["status"] == "ok" and info["watertight"] and info["sign_method"] == "contains"
+    assert info["sign_check"] > 0.99
+    shape, ev = load_prepared(tmp_path / "box.npz")
+    # convex shape centered at 0: outward normals point away from the center
+    assert ((shape.surface_normals * shape.surface_points).sum(1) > 0).mean() > 0.99
+    assert np.abs(shape.surface_points).max() <= 0.9 + 1e-5
+    assert set(ev) == {"volume_points", "volume_sdf", "gt_surface_points", "gt_surface_normals", "iou_points", "iou_sdf"}
+    assert 0 < (ev["iou_sdf"] < 0).mean() < 1
+
+
+def test_flipped_faces_are_repaired(tmp_path):
+    mesh = builtin_mesh("sphere")
+    mesh.invert()  # all normals inward, as in many ShapeNet files
+    info = prepare_shape(mesh, tmp_path / "s.npz", n_surface=2000, n_near=2000, n_box=500, n_eval_near=1000,
+                         n_eval_box=200, n_gt_surface=2000, n_iou=2000)
+    shape, _ = load_prepared(tmp_path / "s.npz")
+    assert info["sign_check"] > 0.99
+    assert ((shape.surface_normals * shape.surface_points).sum(1) > 0).mean() > 0.99
+
+
+@pytest.mark.slow
+def test_driver_end_to_end(tmp_path):
+    from experiments import main_comparison, prepare_data
+
+    data = tmp_path / "builtin"
+    prepare_data.main(["--dataset", "builtin", "--categories", "box", "--out", str(data), "--n-surface", "3000"])
+    out = tmp_path / "res"
+    main_comparison.main(["--data", str(data), "--variants", "moe", "mlp_param", "linear", "--K", "16", "--seeds", "0",
+                          "--steps", "5", "--batch-volume", "128", "--res", "24", "--linear-m", "8",
+                          "--device", "cpu", "--out", str(out)])
+    with (out / "results.csv").open() as f:
+        rows = list(csv.DictReader(f))
+    assert {r["variant"] for r in rows} == {"moe", "mlp_param", "linear", "linear_m8"}
+    # resuming does not repeat finished runs
+    main_comparison.main(["--data", str(data), "--variants", "moe", "--K", "16", "--seeds", "0", "--steps", "5",
+                          "--batch-volume", "128", "--res", "24", "--device", "cpu", "--out", str(out)])
+    with (out / "results.csv").open() as f:
+        assert len(list(csv.DictReader(f))) == len(rows)

@@ -5,3 +5,5 @@ runs/
 .pytest_cache/
 .DS_Store
 results/**/*.log
+data/
+results/main_comparison/models/

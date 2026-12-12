@@ -96,11 +96,62 @@ Training cost on an Apple-silicon Mac (MPS), batch 2048: about 0.18 s/step at K=
 0.43 s/step at K=256. K=1024 does not fit in memory at batch 2048 and is very slow at
 smaller batches, so use a CUDA GPU (or a lower batch size and patience) for K=1024.
 
-## Open items for the other parts
-- **Part (c), linear attention:** override `MoESDF.attention`; `augmented_qk` gives the
-  q~ and k~_j of Proposition 1.
-- **Part (d), experiments:** dataset loading for ShapeNet / Thingi10K, the plain-MLP baseline,
-  and Chamfer / F-score / IoU metrics are not written yet. `train.evaluate` only reports
-  mean absolute SDF error.
+## Part (c): linear attention (report Sec. 3.7)
+
+`moe_sdf/linear_attention.py` (`LinearMoESDF`), `tests/test_linear_attention.py`, `benchmark_linear.py`;
+notes in `docs/PartC.md`, torus pilot results in `results/linear_attention/torus_pilot.csv`.
+
+## Part (d): experiments, evaluation and baseline comparison (report Sec. 4)
+
+| Report | Code |
+|---|---|
+| Datasets, preprocessing (normalization, cleaning, inside/outside test, outward normals) | `moe_sdf/datasets.py`, `experiments/prepare_data.py` |
+| Regular SDF baseline f(x) = MLP(x), parameter- and compute-matched | `moe_sdf/baseline.py` |
+| Chamfer, F-score, IoU, normal consistency, SDF error, latency | `moe_sdf/evaluate.py` |
+| Main comparison, ablations (Table 5), K sweep, linear attention | `experiments/main_comparison.py` |
+
+All models (MoE, Part (c)'s shared-basis model, MLP baseline) go through the same
+`train.train(..., model=...)` loop, loss and data.
+
+**1. Prepare data** (one `.npz` per shape plus `index.csv`; resumable):
+
+```bash
+# smoke test, no download needed
+python -m experiments.prepare_data --dataset builtin --out data/builtin --n-surface 20000
+# ShapeNetCore v2, 5 categories x 10 shapes
+python -m experiments.prepare_data --dataset shapenet --root /path/ShapeNetCore.v2 \
+    --categories chair table airplane car lamp --per-category 10 --out data/shapenet
+# Thingi10K, 30 shapes
+python -m experiments.prepare_data --dataset thingi10k --root /path/Thingi10K/raw_meshes --max-shapes 30 --out data/thingi10k
+```
+
+Inside/outside test: ray casting for watertight meshes; generalized winding number for the
+others (`pip install libigl`). Without libigl, non-watertight meshes are skipped (or use
+`--require-watertight`). Surface normals are oriented outward (ShapeNet face normals are
+often flipped), which the first-order experts and Part (b)'s curvature estimate rely on.
+Shapes whose sign fails a sanity check are skipped and listed in `index.csv`.
+
+**2. Run** (one CSV row per shape x variant x K x seed in `results/main_comparison/results.csv`; resumable):
+
+```bash
+python -m experiments.main_comparison --data data/builtin --variants moe mlp_param --K 64 --steps 200 --res 64 --seeds 0
+python -m experiments.main_comparison --data data/shapenet data/thingi10k --variants main --K 256
+python -m experiments.main_comparison --data data/shapenet --variants ablations --max-shapes 10
+python -m experiments.main_comparison --data data/shapenet --variants moe linear --K 64 128 256 512 1024
+python -m experiments.main_comparison --stage summary
+```
+
+Variant groups: `main` = MoE, parameter-matched MLP, compute-matched MLP, Part (c)
+(exact shared-basis model plus cached linear attention for each `--linear-m`);
+`ablations` = one switch of Table 2 at a time. `python -m experiments.main_comparison --help` lists all.
+The default MoE uses Part (b)'s recommendation: FPS anchors with sigma_j initialized from
+the anchor spacing (the plain `python -m moe_sdf.train` CLI uses a constant sigma instead).
+
+Cost: about 0.4 s/step at K=256 on Apple MPS (Part (b)), so a 2000-step run takes ~13 min;
+plan the number of shapes x variants x seeds accordingly, and use a CUDA GPU for K=1024.
+
+## Open items
+
 - **Team decision (Remark 1):** signed vs. unsigned distance. Signed is the default;
   `--unsigned` switches the ground truth.
+- Part (c)'s cached path loses much accuracy at sharp attention (small sigma); see the report.
