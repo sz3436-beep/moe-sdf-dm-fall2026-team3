@@ -118,7 +118,9 @@ def build_model(spec, shape, K, seed, args):
     if method == "kmeans":
         opts["fit_points"] = 20_000
     p, n = select_anchors(shape.surface_points, shape.surface_normals, K, method=method, seed=seed, **opts)
-    sigma = nearest_anchor_sigma(p) if spec.get("sigma", "nearest") == "nearest" else None  # None: cfg.sigma_init
+    sigma = None  # None: cfg.sigma_init (constant)
+    if spec.get("sigma", "nearest") == "nearest":
+        sigma = nearest_anchor_sigma(p) * args.sigma_scale
     if kind == "shared_basis":
         model = LinearMoESDF(p, n, cfg, rank=args.linear_rank, sigma_init=sigma)
         return model, {"macs": ""}
@@ -169,14 +171,20 @@ def stage_run(args):
 
     for data_dir in args.data:
         dataset = Path(data_dir).name
-        index = read_index(data_dir)[: args.max_shapes]
+        index = read_index(data_dir)
+        if args.shape_ids:
+            index = [e for e in index if e["shape_id"] in set(args.shape_ids)]
+        if args.exclude_ids:
+            index = [e for e in index if e["shape_id"] not in set(args.exclude_ids)]
+        index = index[: args.max_shapes]
         print(f"[{dataset}] {len(index)} shapes, variants {variants}, K {args.K}, seeds {args.seeds}, device {dev}", flush=True)
         for entry in index:
             shape = ev = None
             for K in args.K:
                 for variant in variants:
                     for seed in args.seeds:
-                        key = (dataset, entry["shape_id"], variant, str(K), str(seed), str(args.steps))
+                        name = variant + args.tag
+                        key = (dataset, entry["shape_id"], name, str(K), str(seed), str(args.steps))
                         if key in done:
                             continue
                         if shape is None:
@@ -184,6 +192,8 @@ def stage_run(args):
                             shape.name = entry["shape_id"]
                         try:
                             rows = run_one(VARIANTS[variant], variant, shape, ev, K, seed, args, dev)
+                            for r in rows:
+                                r["variant"] += args.tag
                         except RuntimeError as e:  # CUDA and MPS out-of-memory errors are RuntimeErrors
                             if "out of memory" not in str(e).lower():
                                 raise
@@ -198,7 +208,8 @@ def stage_run(args):
                                                   ["shape", "variant", "K", "seed", "chamfer_l1", "fscore@0.01", "iou",
                                                    "sdf_mae_near", "latency_ms", "train_seconds"]), flush=True)
                         done.add(key)
-    stage_summary(args)
+    if not args.no_summary:
+        stage_summary(args)
 
 
 # --------------------------------------------------------------------- summary
@@ -263,6 +274,11 @@ def main(argv=None):
     ap.add_argument("--K", nargs="+", type=int, default=[256])
     ap.add_argument("--seeds", nargs="+", type=int, default=[0, 1, 2])
     ap.add_argument("--max-shapes", type=int, default=None)
+    ap.add_argument("--shape-ids", nargs="*", default=None, help="only these shapes (e.g. the tuning shapes)")
+    ap.add_argument("--exclude-ids", nargs="*", default=None, help="skip these shapes (e.g. exclude the tuning shapes)")
+    ap.add_argument("--sigma-scale", type=float, default=1.0, help="multiply the spacing-based sigma_j init (Eq. 19)")
+    ap.add_argument("--tag", default="", help="suffix appended to variant names, to tell tuning configurations apart")
+    ap.add_argument("--no-summary", action="store_true")
     ap.add_argument("--steps", type=int, default=2000)
     ap.add_argument("--lr", type=float, default=1e-3)
     ap.add_argument("--batch-volume", type=int, default=2048, help="lower this if a large K runs out of memory")
