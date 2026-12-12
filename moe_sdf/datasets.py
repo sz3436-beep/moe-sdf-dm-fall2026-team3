@@ -5,8 +5,9 @@ Pipeline for one mesh (`prepare_shape`):
   2. clean: merge duplicate vertices, drop degenerate / duplicate faces, make the face
      winding consistent (trimesh.repair.fix_normals);
   3. choose the inside/outside test:
-       watertight mesh      -> ray casting ("contains"), exact;
-       not watertight       -> generalized winding number ("winding", needs libigl);
+       libigl installed     -> generalized winding number ("winding"): fast, exact on watertight
+                               meshes and robust on meshes with holes (recommended);
+       otherwise watertight -> ray casting ("contains"), exact but slow;
        neither possible     -> the shape is skipped (we never fall back to the unreliable
                                closest-face-normal sign);
   4. sample surface points with *outward* normals. Face normals of ShapeNet meshes are often
@@ -117,12 +118,37 @@ def _has_libigl() -> bool:
 
 
 def choose_sign_method(mesh, requested: str = "auto") -> str | None:
-    """'contains' for watertight meshes, else 'winding' if libigl is installed, else None (skip)."""
+    """'winding' whenever libigl is installed (fast, and exact for watertight meshes);
+    otherwise 'contains' (slow ray casting) for watertight meshes, else None (skip)."""
     if requested != "auto":
         return requested
-    if mesh.is_watertight:
-        return "contains"
-    return "winding" if _has_libigl() else None
+    if _has_libigl():
+        return "winding"
+    return "contains" if mesh.is_watertight else None
+
+
+def fast_mesh_sdf(mesh, points, sign_method: str) -> np.ndarray:
+    """mesh_sdf (positive outside) with libigl's AABB tree for the distances when available.
+
+    trimesh's closest-point query and ray casting are pure Python/rtree and take minutes
+    for ~10^5 points; libigl does the same in about a second.
+    """
+    if not _has_libigl():
+        return mesh_sdf(mesh, points, sign_method=sign_method)
+    import igl
+
+    v = np.ascontiguousarray(mesh.vertices, dtype=np.float64)
+    f = np.ascontiguousarray(mesh.faces, dtype=np.int64)
+    q = np.ascontiguousarray(points, dtype=np.float64)
+    out = igl.point_mesh_squared_distance(q, v, f)
+    dist = np.sqrt(np.maximum(np.asarray(out[0]).reshape(-1), 0.0))
+    if sign_method == "winding":
+        inside = winding_number(mesh, q) > 0.5
+    elif sign_method == "contains":
+        inside = mesh.contains(q)
+    else:
+        return mesh_sdf(mesh, points, sign_method=sign_method)
+    return np.where(inside, -dist, dist).astype(np.float32)
 
 
 def surface_samples(mesh, n: int, seed: int, sign_method: str, eps: float = 1e-3):
@@ -167,17 +193,17 @@ def prepare_shape(path, out_file, n_surface=100_000, n_near=100_000, n_box=25_00
     rng = np.random.default_rng(seed)
     sp, sn = surface_samples(mesh, n_surface, seed, method)
     vol = _near_and_box(sp, n_near, n_box, noise_scales, box, rng)
-    vsdf = mesh_sdf(mesh, vol, sign_method=method)
+    vsdf = fast_mesh_sdf(mesh, vol, method)
 
     rng_e = np.random.default_rng(seed + 10_000)
     gp, gn = surface_samples(mesh, n_gt_surface, seed + 10_000, method)
     evol = _near_and_box(gp, n_eval_near, n_eval_box, noise_scales, box, rng_e)
-    esdf = mesh_sdf(mesh, evol, sign_method=method)
+    esdf = fast_mesh_sdf(mesh, evol, method)
     iou_pts = rng_e.uniform(-box, box, size=(n_iou, 3)).astype(np.float32)
-    iou_sdf = mesh_sdf(mesh, iou_pts, sign_method=method)
+    iou_sdf = fast_mesh_sdf(mesh, iou_pts, method)
 
     # Sanity check of the sign: the surface samples' outward offsets must test as outside.
-    probe = mesh_sdf(mesh, sp[:2000] + 0.01 * sn[:2000], sign_method=method)
+    probe = fast_mesh_sdf(mesh, sp[:2000] + 0.01 * sn[:2000], method)
     info["sign_check"] = float((probe > 0).mean())
 
     out_file = Path(out_file)

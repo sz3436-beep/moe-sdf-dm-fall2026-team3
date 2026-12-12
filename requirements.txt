@@ -7,5 +7,5 @@ trimesh
 rtree
 pytest
 scikit-image
-# optional: generalized winding numbers for non-watertight meshes (ShapeNet)
-# libigl
+# fast, robust ground truth for meshes (winding numbers + AABB distances); strongly recommended
+libigl

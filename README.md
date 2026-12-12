@@ -125,9 +125,9 @@ python -m experiments.prepare_data --dataset shapenet --root /path/ShapeNetCore.
 python -m experiments.prepare_data --dataset thingi10k --root /path/Thingi10K/raw_meshes --max-shapes 30 --out data/thingi10k
 ```
 
-Inside/outside test: ray casting for watertight meshes; generalized winding number for the
-others (`pip install libigl`). Without libigl, non-watertight meshes are skipped (or use
-`--require-watertight`). Surface normals are oriented outward (ShapeNet face normals are
+Inside/outside test: generalized winding number with libigl (fast; exact for watertight
+meshes, robust for meshes with holes). Without libigl the code falls back to trimesh's ray
+casting, which is slow and only works on watertight meshes (others are skipped). Surface normals are oriented outward (ShapeNet face normals are
 often flipped), which the first-order experts and Part (b)'s curvature estimate rely on.
 Shapes whose sign fails a sanity check are skipped and listed in `index.csv`.
 
