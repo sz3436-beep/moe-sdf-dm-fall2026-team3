@@ -27,7 +27,7 @@ Chamfer x1e3 are within run-to-run noise.
 
 Findings
 1. Distance modulation is essential: without it (or with an unconstrained free-form g) the
-   error rises by ~55%. Its exact form does not matter (Gaussian per-expert/shared, polynomial all
+   error rises by 50-60%. Its exact form does not matter (Gaussian per-expert/shared, polynomial all
    within noise), but renormalising after modulation does (+13% error without it).
 2. Independent per-expert residual networks are much more accurate (-22% Chamfer) but use 12x the
    parameters; the shared residual is what makes MoE parameter-competitive.
