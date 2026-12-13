@@ -171,10 +171,33 @@ def surface_samples(mesh, n: int, seed: int, sign_method: str, eps: float = 1e-3
     return pts.astype(np.float32), nrm.astype(np.float32)
 
 
+def make_watertight(mesh, res: int = 192, box: float = 1.0):
+    """Watertight proxy of a messy mesh: marching cubes on the |winding number| field at 1/2.
+
+    ShapeNet meshes are open, partly inverted and contain interior faces, so surface samples on
+    them are partly *inside* the solid and no inside/outside test is consistent with them. As
+    in common SDF/occupancy pipelines (DeepSDF, Occupancy Networks), we therefore replace each
+    mesh by the outer boundary of its solid, extracted on a res^3 grid (cell 2*box/(res-1)).
+    Returns None if the field has no 1/2 crossing.
+    """
+    import trimesh
+    from skimage.measure import marching_cubes
+
+    t = np.linspace(-box, box, res)
+    grid = np.stack(np.meshgrid(t, t, t, indexing="ij"), axis=-1).reshape(-1, 3)
+    w = np.abs(winding_number(mesh, grid)).reshape(res, res, res)
+    if not (w.min() < 0.5 < w.max()):
+        return None
+    verts, faces, _, _ = marching_cubes(w, level=0.5, spacing=(2 * box / (res - 1),) * 3)
+    wt = trimesh.Trimesh(verts - box, faces, process=True)
+    trimesh.repair.fix_normals(wt)  # outward, consistent winding (the result is closed)
+    return wt
+
+
 # ------------------------------------------------------------------ preparation
 def prepare_shape(path, out_file, n_surface=100_000, n_near=100_000, n_box=25_000, n_eval_near=20_000, n_eval_box=5_000,
                   n_gt_surface=200_000, n_iou=100_000, noise_scales=DEFAULT_NOISE_SCALES, box=1.0, sign_method="auto",
-                  require_watertight=False, seed=0) -> dict:
+                  require_watertight=False, watertight_res=0, seed=0) -> dict:
     """Preprocess one mesh into `out_file` (.npz). Returns an info dict (status 'ok' or 'skipped: ...')."""
     import trimesh
 
@@ -185,6 +208,13 @@ def prepare_shape(path, out_file, n_surface=100_000, n_near=100_000, n_box=25_00
     mesh = clean_mesh(normalize_mesh(mesh))
     info = {"n_faces": int(len(mesh.faces)), "watertight": bool(mesh.is_watertight),
             "n_components": int(len(mesh.split(only_watertight=False)))}
+    if watertight_res and not mesh.is_watertight:
+        if not _has_libigl():
+            return {**info, "status": "skipped: watertight conversion needs libigl"}
+        mesh = make_watertight(mesh, res=watertight_res, box=box)
+        if mesh is None:
+            return {**info, "status": "skipped: watertight conversion found no solid"}
+        info.update(watertight_from=f"marching cubes {watertight_res}^3", n_faces_watertight=int(len(mesh.faces)))
     if require_watertight and not mesh.is_watertight:
         return {**info, "status": "skipped: not watertight"}
     method = choose_sign_method(mesh, sign_method)
@@ -237,4 +267,4 @@ def read_index(data_dir):
 
 
 __all__ = ["find_meshes", "clean_mesh", "choose_sign_method", "surface_samples", "prepare_shape", "load_prepared",
-           "read_index", "builtin_mesh", "SHAPENET_SYNSETS", "BUILTIN_SHAPES"]
+           "read_index", "builtin_mesh", "make_watertight", "SHAPENET_SYNSETS", "BUILTIN_SHAPES"]

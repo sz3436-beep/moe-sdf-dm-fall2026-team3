@@ -27,7 +27,7 @@ import numpy as np
 from moe_sdf.datasets import builtin_mesh, find_meshes, prepare_shape
 
 FIELDS = ["shape_id", "category", "path", "status", "watertight", "sign_method", "sign_check", "n_faces",
-          "n_components", "inside_fraction", "seconds", "file"]
+          "n_components", "inside_fraction", "seconds", "file", "watertight_from", "n_faces_watertight"]
 
 
 def main(argv=None):
@@ -44,6 +44,9 @@ def main(argv=None):
     ap.add_argument("--n-surface", type=int, default=100_000, help="surface samples L (also the anchor candidates)")
     ap.add_argument("--min-sign-check", type=float, default=0.95,
                     help="skip shapes where fewer outward probes test as outside (broken inside/outside test)")
+    ap.add_argument("--watertight-res", type=int, default=0,
+                    help="replace non-watertight meshes by marching cubes of |winding number| on this grid "
+                         "(recommended for ShapeNet, e.g. 192; 0 = off)")
     ap.add_argument("--min-inside-fraction", type=float, default=1e-3,
                     help="skip shapes whose inside region is (almost) empty: a broken inside/outside test")
     ap.add_argument("--seed", type=int, default=0)
@@ -86,7 +89,8 @@ def main(argv=None):
                     info = {"status": f"skipped: {n_faces} faces > --max-faces", "n_faces": n_faces}
                 else:
                     info = prepare_shape(path, out / row["file"], n_surface=args.n_surface, sign_method=args.sign_method,
-                                         require_watertight=args.require_watertight, seed=args.seed)
+                                         require_watertight=args.require_watertight,
+                                         watertight_res=args.watertight_res, seed=args.seed)
                     if info["status"] == "ok" and info["sign_check"] < args.min_sign_check:
                         (out / row["file"]).unlink(missing_ok=True)
                         info["status"] = f"skipped: sign check {info['sign_check']:.2f} < {args.min_sign_check}"
