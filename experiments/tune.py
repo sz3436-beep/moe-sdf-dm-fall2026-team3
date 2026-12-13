@@ -27,6 +27,9 @@ CONFIGS = [
     ("_sigma4", ["moe"], ["--sigma-scale", "4"]),
     ("_lr5e-4", ["moe", "mlp_param"], ["--lr", "5e-4"]),
     ("_lr2e-3", ["moe", "mlp_param"], ["--lr", "2e-3"]),
+    # confirmation of the combined choice (5000 steps + lr 2e-3, MoE with K=256; the MLP is
+    # parameter-matched to the K=256 MoE)
+    ("_final", ["moe", "mlp_param"], ["--K", "256", "--steps", "5000", "--lr", "2e-3"]),
 ]
 
 
