@@ -44,6 +44,8 @@ def main(argv=None):
     ap.add_argument("--n-surface", type=int, default=100_000, help="surface samples L (also the anchor candidates)")
     ap.add_argument("--min-sign-check", type=float, default=0.95,
                     help="skip shapes where fewer outward probes test as outside (broken inside/outside test)")
+    ap.add_argument("--min-inside-fraction", type=float, default=1e-3,
+                    help="skip shapes whose inside region is (almost) empty: a broken inside/outside test")
     ap.add_argument("--seed", type=int, default=0)
     args = ap.parse_args(argv)
 
@@ -88,6 +90,9 @@ def main(argv=None):
                     if info["status"] == "ok" and info["sign_check"] < args.min_sign_check:
                         (out / row["file"]).unlink(missing_ok=True)
                         info["status"] = f"skipped: sign check {info['sign_check']:.2f} < {args.min_sign_check}"
+                    elif info["status"] == "ok" and info["inside_fraction"] < args.min_inside_fraction:
+                        (out / row["file"]).unlink(missing_ok=True)
+                        info["status"] = f"skipped: inside fraction {info['inside_fraction']:.4f} (inside test failed)"
             except Exception as e:  # keep going: one broken file should not stop the whole run
                 info = {"status": f"error: {type(e).__name__}: {e}"[:200]}
             row.update(info)

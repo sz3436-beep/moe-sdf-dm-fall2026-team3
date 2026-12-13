@@ -147,7 +147,7 @@ def mesh_sdf(mesh, points, signed=True, sign_method="auto"):
       "contains" - inside/outside test by ray casting; needs a watertight mesh.
       "normal"   - sign of n_f^T (x - closest point) using the closest face's normal;
                    works on non-watertight meshes but can be wrong near thin parts.
-      "winding"  - generalized winding number > 1/2 (needs `pip install libigl`); robust
+      "winding"  - |generalized winding number| > 1/2 (needs `pip install libigl`); robust
                    on meshes with small holes or self-intersections (ShapeNet, Thingi10K).
       "auto"     - "contains" if the mesh is watertight, else "normal".
     """
@@ -161,7 +161,7 @@ def mesh_sdf(mesh, points, signed=True, sign_method="auto"):
     if sign_method == "contains":
         inside = mesh.contains(points)
     elif sign_method == "winding":
-        inside = winding_number(mesh, points) > 0.5
+        inside = np.abs(winding_number(mesh, points)) > 0.5  # orientation-agnostic
     elif sign_method == "normal":
         inside = np.einsum("ij,ij->i", points - closest, mesh.face_normals[tri]) < 0
     else:

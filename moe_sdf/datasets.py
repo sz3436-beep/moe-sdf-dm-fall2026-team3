@@ -143,7 +143,7 @@ def fast_mesh_sdf(mesh, points, sign_method: str) -> np.ndarray:
     out = igl.point_mesh_squared_distance(q, v, f)
     dist = np.sqrt(np.maximum(np.asarray(out[0]).reshape(-1), 0.0))
     if sign_method == "winding":
-        inside = winding_number(mesh, q) > 0.5
+        inside = np.abs(winding_number(mesh, q)) > 0.5  # orientation-agnostic (see surface_samples)
     elif sign_method == "contains":
         inside = mesh.contains(q)
     else:
@@ -162,8 +162,10 @@ def surface_samples(mesh, n: int, seed: int, sign_method: str, eps: float = 1e-3
     pts, fi = trimesh.sample.sample_surface(mesh, n, seed=seed)
     nrm = np.asarray(mesh.face_normals[fi], dtype=np.float64)
     if sign_method == "winding":
-        w_plus = winding_number(mesh, pts + eps * nrm)
-        w_minus = winding_number(mesh, pts - eps * nrm)
+        # |w| is used so that meshes whose faces are all inverted (w ~ -1 inside, common in
+        # ShapeNet) are handled too; with signed w they would test as "all outside".
+        w_plus = np.abs(winding_number(mesh, pts + eps * nrm))
+        w_minus = np.abs(winding_number(mesh, pts - eps * nrm))
         nrm[w_plus > w_minus] *= -1
     nrm /= np.linalg.norm(nrm, axis=1, keepdims=True).clip(1e-12)
     return pts.astype(np.float32), nrm.astype(np.float32)

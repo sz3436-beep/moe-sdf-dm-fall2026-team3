@@ -100,3 +100,16 @@ def test_driver_end_to_end(tmp_path):
                           "--batch-volume", "128", "--res", "24", "--device", "cpu", "--out", str(out)])
     with (out / "results.csv").open() as f:
         assert len(list(csv.DictReader(f))) == len(rows)
+
+
+def test_inverted_open_mesh_with_winding_number(tmp_path):
+    pytest.importorskip("igl")
+    mesh = builtin_mesh("sphere")
+    mesh.update_faces(np.arange(len(mesh.faces)) % 50 != 0)  # punch holes: no longer watertight
+    mesh.invert()  # and all faces inverted, as in many ShapeNet models
+    info = prepare_shape(mesh, tmp_path / "s.npz", n_surface=2000, n_near=2000, n_box=500, n_eval_near=1000,
+                         n_eval_box=200, n_gt_surface=2000, n_iou=4000, sign_method="winding")
+    shape, ev = load_prepared(tmp_path / "s.npz")
+    assert info["sign_check"] > 0.95
+    assert 0.2 < info["inside_fraction"] < 0.6  # sphere of radius 0.9 in [-1, 1]^3: about 0.38
+    assert ((shape.surface_normals * shape.surface_points).sum(1) > 0).mean() > 0.95
