@@ -27,3 +27,13 @@ Findings
   This is the regime where Part (c)'s random-feature approximation fails, so enlarging sigma
   is not a way to rescue the linear-attention variant.
 - With each side's best single change, the MLP (4.81 / 0.900) is still ahead of MoE (5.13 / 0.889).
+
+## Confirmation of the combined configuration (5000 steps + lr 2e-3)
+
+| config | CD-L1 x1e3 ↓ | F@0.01 ↑ | IoU ↑ | NC ↑ | MAE-near x1e3 ↓ | latency ms | params | train s / shape |
+|---|---|---|---|---|---|---|---|---|
+| MoE K=256, 5000 steps, lr 2e-3 | 4.86 | 0.900 | 0.967 | 0.959 | 1.06 | 25.2 | 55.7k | ~430 |
+| MLP (param-matched to K=256), 5000 steps, lr 2e-3 | **4.73** | **0.903** | **0.979** | **0.963** | **0.69** | 0.77 | 55.3k | ~42 |
+
+The combination improves both models over every single-factor change; it is the final
+configuration for the main experiment. The remaining gap (MLP slightly ahead) is now small.
