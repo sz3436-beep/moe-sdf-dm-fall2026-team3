@@ -37,7 +37,7 @@ import torch
 from moe_sdf.anchors import nearest_anchor_sigma, select_anchors
 from moe_sdf.baseline import MLPSDF, count_params, matched_baselines, mlp_macs, moe_query_macs
 from moe_sdf.config import LossConfig, ModelConfig
-from moe_sdf.datasets import load_prepared, read_index
+from moe_sdf.datasets import load_prepared, perturb_normals, read_index
 from moe_sdf.evaluate import evaluate_all, torch_query_fn
 from moe_sdf.linear_attention import LinearMoESDF
 from moe_sdf.model import MoESDF
@@ -190,6 +190,12 @@ def stage_run(args):
                         if shape is None:
                             shape, ev = load_prepared(Path(data_dir) / entry["file"])
                             shape.name = entry["shape_id"]
+                            if args.normal_noise_deg > 0 or args.normal_flip_frac > 0:
+                                # corrupt the *training* normals only (anchors + normal loss); evaluation stays clean.
+                                # Same corruption for every variant and seed of this shape.
+                                shape.surface_normals = perturb_normals(
+                                    shape.surface_normals, args.normal_noise_deg, args.normal_flip_frac,
+                                    seed=12345)
                         try:
                             rows = run_one(VARIANTS[variant], variant, shape, ev, K, seed, args, dev)
                             for r in rows:
@@ -277,6 +283,10 @@ def main(argv=None):
     ap.add_argument("--shape-ids", nargs="*", default=None, help="only these shapes (e.g. the tuning shapes)")
     ap.add_argument("--exclude-ids", nargs="*", default=None, help="skip these shapes (e.g. exclude the tuning shapes)")
     ap.add_argument("--sigma-scale", type=float, default=1.0, help="multiply the spacing-based sigma_j init (Eq. 19)")
+    ap.add_argument("--normal-noise-deg", type=float, default=0.0,
+                    help="rotate training normals by |N(0, deg)| degrees (normal-quality study)")
+    ap.add_argument("--normal-flip-frac", type=float, default=0.0,
+                    help="reverse this fraction of the training normals (normal-quality study)")
     ap.add_argument("--tag", default="", help="suffix appended to variant names, to tell tuning configurations apart")
     ap.add_argument("--no-summary", action="store_true")
     ap.add_argument("--steps", type=int, default=2000)

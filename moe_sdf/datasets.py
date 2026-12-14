@@ -268,3 +268,26 @@ def read_index(data_dir):
 
 __all__ = ["find_meshes", "clean_mesh", "choose_sign_method", "surface_samples", "prepare_shape", "load_prepared",
            "read_index", "builtin_mesh", "make_watertight", "SHAPENET_SYNSETS", "BUILTIN_SHAPES"]
+
+
+def perturb_normals(normals, noise_deg: float = 0.0, flip_frac: float = 0.0, seed: int = 0) -> np.ndarray:
+    """Corrupt unit normals to study sensitivity to normal quality (report Sec. 4, Discussion).
+
+    Each normal is rotated by an angle |N(0, noise_deg)| (degrees) towards a uniformly random
+    tangent direction; then a fraction flip_frac of the normals is reversed (orientation errors).
+    Returns a new (N, 3) float32 array of unit vectors; the input is not modified.
+    """
+    n = np.asarray(normals, dtype=np.float64)
+    rng = np.random.default_rng(seed)
+    out = n.copy()
+    if noise_deg > 0:
+        r = rng.normal(size=n.shape)
+        t = r - (r * n).sum(1, keepdims=True) * n  # random tangent direction
+        t /= np.linalg.norm(t, axis=1, keepdims=True) + 1e-12
+        theta = np.abs(rng.normal(scale=np.deg2rad(noise_deg), size=(len(n), 1)))
+        out = np.cos(theta) * n + np.sin(theta) * t
+    if flip_frac > 0:
+        flip = rng.random(len(n)) < flip_frac
+        out[flip] *= -1
+    out /= np.linalg.norm(out, axis=1, keepdims=True)
+    return out.astype(np.float32)

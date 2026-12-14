@@ -113,3 +113,20 @@ def test_inverted_open_mesh_with_winding_number(tmp_path):
     assert info["sign_check"] > 0.95
     assert 0.2 < info["inside_fraction"] < 0.6  # sphere of radius 0.9 in [-1, 1]^3: about 0.38
     assert ((shape.surface_normals * shape.surface_points).sum(1) > 0).mean() > 0.95
+
+
+def test_perturb_normals_angles_and_flips():
+    import numpy as np
+
+    from moe_sdf.datasets import perturb_normals
+
+    rng = np.random.default_rng(0)
+    n = rng.normal(size=(5000, 3))
+    n /= np.linalg.norm(n, axis=1, keepdims=True)
+    assert np.allclose(perturb_normals(n), n, atol=1e-6)
+    m = perturb_normals(n, noise_deg=10, seed=1)
+    ang = np.degrees(np.arccos(np.clip((m * n).sum(1), -1, 1)))
+    assert np.allclose(np.linalg.norm(m, axis=1), 1, atol=1e-5)
+    assert 6 < ang.mean() < 10 and (ang > 90).mean() == 0
+    f = perturb_normals(n, flip_frac=0.1, seed=1)
+    assert abs(((f * n).sum(1) < 0).mean() - 0.1) < 0.02
