@@ -193,30 +193,30 @@ more width in the MLP; the price is query time, which doubles with each doubling
 
 \begin{table}[t]
 \centering\small
-\caption{Ablations on Thingi10K (first 10 test shapes, seed 0) in a cheaper setting:
+\caption{Ablations on Thingi10K (first 10 test shapes; seed 0, rows marked $^\dagger$ average seeds 0--2) in a cheaper setting:
 $K=128$, 2000 steps, so absolute errors are higher than in Table~\ref{tab:main}. Each row changes
 one switch of Table~\ref{tab:switches} relative to the default MoE (first row). With one seed,
-Chamfer differences below ${\approx}0.3$ are within run-to-run noise.}
+Chamfer differences below ${\approx}0.3$ are within run-to-run noise (the mean per-shape seed standard deviation of the $^\dagger$ rows is 0.13--0.32).}
 \label{tab:ablation}
 \setlength{\tabcolsep}{4pt}
 \begin{tabular}{@{}llcccr@{}}
 \toprule
 Variant & Switch changed & Chamfer $\downarrow$ & F-score $\uparrow$ & Latency $\downarrow$ & Params\\
 \midrule
-MoE, default & -- & 7.89 & 0.774 & 12.3 & 49.4k\\
+MoE, default$^\dagger$ & -- & 7.89 & 0.773 & 12.4 & 49.4k\\
 \midrule
 MoE, no modulation & modulation $=$ none & 12.76 & 0.653 & 12.1 & 49.3k\\
 MoE + Gaussian (shared $\sigma$) & modulation & 7.68 & 0.785 & 12.3 & 49.3k\\
 MoE + polynomial $g$ & modulation & 7.82 & 0.778 & 12.6 & 49.3k\\
 MoE + free-form $g$ & modulation & 12.03 & 0.675 & 16.8 & 50.5k\\
 MoE, unrenormalized product & modulation (control) & 8.94 & 0.726 & 12.3 & 49.3k\\
-MoE, constant $\sigma_j=0.1$ & width initialization & 6.95 & 0.830 & 12.3 & 49.4k\\
+MoE, constant $\sigma_j=0.1$$^\dagger$ & width initialization & 6.89 & 0.832 & 12.5 & 49.4k\\
 MoE, fixed $\tau$ & temperature & 8.00 & 0.766 & 12.3 & 49.4k\\
 MoE, independent experts & expert parameterization & \textbf{6.13} & \textbf{0.878} & 9.5 & 616k\\
 MoE, tied keys & key parameterization & 8.67 & 0.754 & 12.4 & 68.6k\\
-MoE, uniform random anchors & anchor selection & 7.81 & 0.774 & 12.3 & 49.4k\\
-MoE, $k$-means anchors & anchor selection & 8.35 & 0.755 & 12.3 & 49.4k\\
-MoE, curvature-adaptive FPS & anchor selection & 8.37 & 0.758 & 12.3 & 49.4k\\
+MoE, uniform random anchors$^\dagger$ & anchor selection & 7.91 & 0.772 & 12.4 & 49.4k\\
+MoE, $k$-means anchors$^\dagger$ & anchor selection & 8.21 & 0.761 & 12.4 & 49.4k\\
+MoE, curvature-adaptive FPS$^\dagger$ & anchor selection & 8.19 & 0.763 & 12.4 & 49.4k\\
 MoE, no Eikonal loss & loss & 8.17 & 0.762 & 12.2 & 49.4k\\
 MoE, no surface loss & loss & 11.85 & 0.662 & 12.2 & 49.4k\\
 \bottomrule
@@ -229,15 +229,15 @@ penalty, the Chamfer error rises by 50--60\%. Its exact form matters little (per
 Gaussian and polynomial penalties are within noise), but renormalizing after modulation does
 (+13\% error without it), as anticipated in Remark~2.
 (ii)~\emph{Width of the experts.} A constant, small $\sigma_j=0.1$ beats the spacing-based
-initialization of Sec.~\ref{sec:anchors} by 12\%, consistent with the tuning result that wider Gaussians hurt:
+initialization of Sec.~\ref{sec:anchors} by 13\% over three seeds (better on 8 of 10 shapes, Wilcoxon $p=0.010$; also $p\le0.014$ for F-score, IoU, NC and MAE-near), consistent with the tuning result that wider Gaussians hurt:
 the spacing rule produces experts that are too wide for these shapes.
 (iii)~\emph{Independent residual networks} are the most accurate variant ($-22\%$ Chamfer) but use
 $12\times$ the parameters; the shared, context-conditioned residual is what makes MoE
 parameter-competitive with the MLP.
-(iv)~\emph{Anchor selection} has little effect on these meshes: uniform sampling is as good as FPS,
-and $k$-means and curvature-adaptive FPS are slightly worse. This does not reproduce the advantage
-of FPS observed on synthetic shapes in Sec.~\ref{sec:anchors}; with 10 shapes and one seed the ranking among
-the four methods is within noise.
+(iv)~\emph{Anchor selection} has little effect on these meshes: uniform sampling is as good as FPS ($p=1.0$ over three seeds);
+$k$-means is not significantly different ($p=0.63$), and curvature-adaptive FPS is worse than FPS on 8 of 10 shapes (IoU $p=0.014$, Chamfer $p=0.064$). This does not reproduce the advantage
+of FPS observed on synthetic shapes in Sec.~\ref{sec:anchors}: on real meshes, coverage-driven anchor placement brings no measurable benefit over
+random sampling.
 (v)~The \emph{surface loss} is essential (+50\% error without it); the Eikonal term and a learned
 temperature help a little, and tying the keys to the anchors hurts.
 
