@@ -150,7 +150,29 @@ which the $0.01$ F-score threshold and the $192^3$ watertight proxy make demandi
 
 \begin{figure}[t]
 \centering
-\includegraphics[width=\linewidth]{ksweep.pdf}
+\begin{tikzpicture}
+\begin{axis}[name=a, width=0.48\linewidth, height=4.2cm, xmode=log, log basis x=2,
+  xtick={128,256,512}, xticklabels={128,256,512}, xmin=100, xmax=650,
+  xlabel={number of experts $K$}, ylabel={Chamfer-$L_1$ ($\times10^{-3}$)},
+  title={(a) accuracy}, title style={font=\small},
+  legend style={draw=none, fill=none, font=\scriptsize, at={(0.03,0.04)}, anchor=south west},
+  ymajorgrids, grid style={gray!20}, tick label style={font=\scriptsize}, label style={font=\small}]
+\addplot[blue!70!black, thick, mark=*] coordinates {(128,6.03) (512,5.60)};
+\addlegendentry{MoE-SDF}
+\addplot[orange!90!black, thick, mark=square*] coordinates {(128,6.03) (512,6.18)};
+\addlegendentry{MLP (param.-matched)}
+\end{axis}
+\begin{axis}[at={(a.east)}, anchor=west, xshift=1.6cm, width=0.48\linewidth, height=4.2cm,
+  xmode=log, log basis x=2, ymode=log, ymax=120,
+  xtick={128,256,512}, xticklabels={128,256,512}, xmin=100, xmax=650,
+  xlabel={number of experts $K$}, ylabel={query latency (ms)},
+  title={(b) cost}, title style={font=\small},
+  ymajorgrids, grid style={gray!20}, tick label style={font=\scriptsize}, label style={font=\small},
+  nodes near coords, point meta=explicit symbolic, every node near coord/.style={font=\scriptsize, anchor=south}]
+\addplot[blue!70!black, thick, mark=*] coordinates {(128,12.2)[12.2] (256,24.7)[24.7] (512,48.5)[48.5]};
+\addplot[orange!90!black, thick, mark=square*, nodes near coords={}] coordinates {(128,0.70) (256,0.65) (512,0.63)};
+\end{axis}
+\end{tikzpicture}
 \caption{Effect of $K$ on Thingi10K (first 10 test shapes, seed 0). (a) Chamfer distance of MoE
 and of the MLP matched to MoE's parameter count at the same $K$. (b) Query latency for 4096
 points (log scale; the $K=256$ latencies are from Table~\ref{tab:main}). MoE keeps improving
