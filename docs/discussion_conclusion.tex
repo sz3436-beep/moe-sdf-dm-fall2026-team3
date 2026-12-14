@@ -51,9 +51,8 @@ $\times4$) clearly hurt during tuning, and a constant small width $\sigma_j=0.1$
 spacing-based initialization of Sec.~\ref{sec:anchors} by 12\% (Table~\ref{tab:ablation}); sharper,
 more local attention is better on real meshes. This is the opposite of what we observed in Sec.~\ref{sec:anchors} on
 synthetic shapes, where the spacing-based widths helped, and the choice of anchor method also
-mattered less on real meshes (uniform sampling was as good as FPS). Both differences are plausible
-consequences of real meshes having more fine detail than a box, cylinder or torus. With three
-seeds, uniform sampling remains as good as FPS ($p=1.0$), while curvature-adaptive FPS is worse (IoU $p=0.014$).
+mattered less on real meshes (over three seeds uniform sampling was as good as FPS, $p=1.0$, and curvature-adaptive FPS was worse, IoU $p=0.014$). Both differences are plausible
+consequences of real meshes having more fine detail than a box, cylinder or torus.
 
 \paragraph{Why the linear-attention cache fails.}
 The same preference for sharp attention explains the failure of the $K$-independent cache of
