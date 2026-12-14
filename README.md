@@ -1,9 +1,31 @@
 # MoE-SDF: Mixture-of-Experts Signed Distance Fields
 
-Code for the Data Mining final project (Team 3). It implements **Part (a)** of the
-report: the base MoE-SDF model, distance-modulated attention and the training
-objective (report Secs. 3.1-3.5). The interfaces that Parts (b), (c) and (d)
-plug into are in place.
+Code and materials for the Data Mining (Fall 2026) final project of Team 3,
+"Mixture-of-Experts Signed Distance Fields". Every number in the report was produced
+with this repository; the Colab notebook `colab_drive_run.ipynb` runs all experiments.
+
+| Report section | Author | Code |
+|---|---|---|
+| 3.1-3.5 Base model, distance modulation, training objective | Chih-Yu Chen (cc5390) | `moe_sdf/model.py`, `penalties.py`, `losses.py`, `data.py`, `train.py`, `config.py` |
+| 3.6 Anchor selection | Leo Chen (zc2898) | `moe_sdf/anchors.py`, `anchor_metrics.py`, `experiments/anchor_selection.py` |
+| 3.7 Linear-attention variant | Luna Wang (xw3119) | `moe_sdf/linear_attention.py`, `benchmark_linear.py`, `docs/PartC.md` |
+| 4 Experiments, 5 Discussion, 6 Conclusion | Carrie Zhao (sz3436) | `moe_sdf/datasets.py`, `baseline.py`, `evaluate.py`, `experiments/*.py`, `colab_*.ipynb` |
+
+## Reproducing the report
+
+| Report | How |
+|---|---|
+| Table 4 (anchor selection, synthetic shapes) | `python -m experiments.anchor_selection --stage geometry/train/sigma/summary`; K=1024: cell 13 of `colab_drive_run.ipynb` |
+| Torus pilot table (Sec. 3.7) | `python benchmark_linear.py` |
+| Tuning, Tables 5-6, Fig. 1, Tables 7-8, normals study | `colab_drive_run.ipynb` cells 1-12 (Colab, T4 GPU; data and results are kept in Google Drive and every step resumes) |
+| ShapeNet download and preprocessing | `colab_shapenet_prep.ipynb`, `experiments/fetch_shapenet.py`, `experiments/prepare_data.py` |
+| Paired Wilcoxon tests | `python -m experiments.analyze_main --csv <results.csv>` |
+| Fig. 1 | data in `results/ksweep/summary.md`; `experiments/plot_ksweep.py` draws a standalone version |
+
+Summaries of every experiment are in `results/*/summary.md` (see `results/README.md`).
+Datasets are not redistributed: Thingi10K is downloaded with `experiments/fetch_thingi10k.py`
+(the seeded selection is reproduced exactly), ShapeNetCore v2 requires a license and is
+fetched from Hugging Face with `experiments/fetch_shapenet.py` (needs an `HF_TOKEN`).
 
 ## Setup
 
@@ -35,7 +57,7 @@ shape = load_shape("torus")
 model, history = train(shape, ModelConfig(modulation="gaussian_per_expert"), LossConfig(), K=128, steps=2000)
 ```
 
-## Where each part of the report lives
+## Base model (report Secs. 3.1-3.5)
 
 | Report | Code |
 |---|---|
@@ -68,7 +90,7 @@ model, history = train(shape, ModelConfig(modulation="gaussian_per_expert"), Los
 - **Cost.** Each query evaluates all K experts, so memory grows with batch size x K.
   Lower `--batch-volume` if a large K does not fit.
 
-## Part (b): anchor selection (report Sec. 3.6)
+## Anchor selection (report Sec. 3.6)
 
 | Report | Code |
 |---|---|
@@ -96,12 +118,12 @@ Training cost on an Apple-silicon Mac (MPS), batch 2048: about 0.18 s/step at K=
 0.43 s/step at K=256. K=1024 does not fit in memory at batch 2048 and is very slow at
 smaller batches, so use a CUDA GPU (or a lower batch size and patience) for K=1024.
 
-## Part (c): linear attention (report Sec. 3.7)
+## Linear attention (report Sec. 3.7)
 
 `moe_sdf/linear_attention.py` (`LinearMoESDF`), `tests/test_linear_attention.py`, `benchmark_linear.py`;
 notes in `docs/PartC.md`, torus pilot results in `results/linear_attention/torus_pilot.csv`.
 
-## Part (d): experiments, evaluation and baseline comparison (report Sec. 4)
+## Experiments, evaluation and baseline comparison (report Sec. 4)
 
 | Report | Code |
 |---|---|
@@ -110,7 +132,7 @@ notes in `docs/PartC.md`, torus pilot results in `results/linear_attention/torus
 | Chamfer, F-score, IoU, normal consistency, SDF error, latency | `moe_sdf/evaluate.py` |
 | Main comparison, ablations (Table 5), K sweep, linear attention | `experiments/main_comparison.py` |
 
-All models (MoE, Part (c)'s shared-basis model, MLP baseline) go through the same
+All models (MoE, the shared-basis linear-attention model, MLP baseline) go through the same
 `train.train(..., model=...)` loop, loss and data.
 
 **1. Prepare data** (one `.npz` per shape plus `index.csv`; resumable):
@@ -128,7 +150,7 @@ python -m experiments.prepare_data --dataset thingi10k --root /path/Thingi10K/ra
 Inside/outside test: generalized winding number with libigl (fast; exact for watertight
 meshes, robust for meshes with holes). Without libigl the code falls back to trimesh's ray
 casting, which is slow and only works on watertight meshes (others are skipped). Surface normals are oriented outward (ShapeNet face normals are
-often flipped), which the first-order experts and Part (b)'s curvature estimate rely on.
+often flipped), which the first-order experts and the curvature estimate rely on.
 Shapes whose sign fails a sanity check are skipped and listed in `index.csv`.
 
 **2. Run** (one CSV row per shape x variant x K x seed in `results/main_comparison/results.csv`; resumable):
@@ -141,17 +163,11 @@ python -m experiments.main_comparison --data data/shapenet --variants moe linear
 python -m experiments.main_comparison --stage summary
 ```
 
-Variant groups: `main` = MoE, parameter-matched MLP, compute-matched MLP, Part (c)
+Variant groups: `main` = MoE, parameter-matched MLP, compute-matched MLP, linear-attention variant
 (exact shared-basis model plus cached linear attention for each `--linear-m`);
 `ablations` = one switch of Table 2 at a time. `python -m experiments.main_comparison --help` lists all.
-The default MoE uses Part (b)'s recommendation: FPS anchors with sigma_j initialized from
+The default MoE uses the recommendation of Sec. 3.6: FPS anchors with sigma_j initialized from
 the anchor spacing (the plain `python -m moe_sdf.train` CLI uses a constant sigma instead).
 
-Cost: about 0.4 s/step at K=256 on Apple MPS (Part (b)), so a 2000-step run takes ~13 min;
+Cost: about 0.4 s/step at K=256 on Apple MPS, so a 2000-step run takes ~13 min;
 plan the number of shapes x variants x seeds accordingly, and use a CUDA GPU for K=1024.
-
-## Open items
-
-- **Team decision (Remark 1):** signed vs. unsigned distance. Signed is the default;
-  `--unsigned` switches the ground truth.
-- Part (c)'s cached path loses much accuracy at sharp attention (small sigma); see the report.
