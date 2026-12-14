@@ -8,15 +8,15 @@ variant of Sec.~3.7. Code, raw results and the Colab notebooks that produced eve
 the Part~(d) repository.
 
 \paragraph{Datasets.}
-\emph{Thingi10K.} The repository contains many broken meshes, so we keep only closed, solid,
+\emph{Thingi10K.} The repository~\cite{thingi10k} contains many broken meshes, so we keep only closed, solid,
 single-component models without self-intersections and with $10^3$--$10^5$ vertices, and draw a
 seeded random subset. Three of these shapes are used only for tuning; the remaining
 \textbf{20 test shapes} are used for every reported result.
-\emph{ShapeNet (v2).} We take 5 categories (airplane, chair, lamp, sofa, table) and
+\emph{ShapeNet (v2).} We take 5 categories of ShapeNet~\cite{shapenet} (airplane, chair, lamp, sofa, table) and
 \textbf{4 shapes per category} (20 shapes). Raw ShapeNet meshes are not watertight (open boundaries,
 interior faces, inconsistently oriented triangles), so inside/outside is ill-defined. Following
-DeepSDF and Occupancy Networks, we replace each mesh by a watertight proxy: the 0.5-level set,
-extracted with marching cubes on a $192^3$ grid, of the absolute generalized winding number
+DeepSDF~\cite{deepsdf} and Occupancy Networks~\cite{occnet}, we replace each mesh by a watertight proxy: the 0.5-level set,
+extracted with marching cubes on a $192^3$ grid, of the absolute generalized winding number~\cite{winding}
 $|w(\xv)|$ (taking $|w|$ makes the result independent of face orientation). We tried 23 meshes;
 3 were rejected by the sign check below.
 \emph{Preprocessing.} Every mesh is scaled into $[-0.9,0.9]^3$. The ground-truth sign is
@@ -31,8 +31,8 @@ $\sigma\in\{0.005,0.05\}$) and $2.5\cdot10^4$ uniform points in $[-1,1]^3$, all 
 $2.5\cdot10^4$ near-surface and box points for the SDF error, and $10^5$ uniform points for IoU.
 
 \paragraph{Baseline.}
-The regular SDF is an IGR-style MLP $f(\xv)=\mathrm{MLP}(\xv)$ with 8 hidden layers, softplus
-($\beta=100$) activations and the geometric initialization of SAL, so that it starts as the SDF of
+The regular SDF is an IGR-style~\cite{igr} MLP $f(\xv)=\mathrm{MLP}(\xv)$ with 8 hidden layers, softplus
+($\beta=100$) activations and the geometric initialization of SAL~\cite{sal}, so that it starts as the SDF of
 a sphere; this is a strong, standard baseline rather than a strawman. It is trained with
 \emph{exactly} the same data, loss (Eqs.~(11)--(14)), optimizer and number of steps as the MoE.
 We use two widths: a \textbf{parameter-matched} MLP (55.3k parameters vs.\ 55.7k for MoE at $K=256$)
@@ -40,14 +40,14 @@ and a \textbf{compute-matched} MLP whose multiply-adds per query equal those of 
 pass (1.43M parameters, $26\times$ larger).
 
 \paragraph{Metrics.}
-Surfaces are extracted by marching cubes on a $128^3$ grid of $f_\theta$ and compared with the
+Surfaces are extracted by marching cubes~\cite{marchingcubes} on a $128^3$ grid of $f_\theta$ and compared with the
 ground-truth surface ($10^5$ samples of the extracted mesh against $2\cdot10^5$ ground-truth samples): Chamfer-$L_1$ (mean of the two directed
 mean distances), F-score at threshold $0.01$ (about 0.55\% of the bounding box), and normal
 consistency (NC, mean $|\nv_{\text{pred}}^\top\nv_{\text{gt}}|$ of nearest neighbours). Without
 meshing we report occupancy IoU (inside $=f<0$, on uniform points) and the mean absolute SDF error
 near the surface (MAE-near, $|\mathrm{sdf}|<0.05$). Query latency is the median wall time of one
 batched query of 4096 points on a T4 GPU. Models are compared shape by shape with the two-sided
-Wilcoxon signed-rank test on per-shape means over seeds; differences below 1\% count as ties.
+Wilcoxon signed-rank test~\cite{wilcoxon} on per-shape means over seeds; differences below 1\% count as ties.
 
 \paragraph{Protocol and tuning.}
 All models use Adam with a cosine learning-rate schedule, 2048 volume and 512 surface points per
