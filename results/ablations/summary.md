@@ -37,3 +37,29 @@ Findings
    FPS are slightly worse. This does not reproduce Part (b)'s synthetic-shape advantage of FPS.
 5. The surface loss is essential (+50% error without it); the Eikonal term and a learned tau help a
    little; tied keys hurt.
+
+## Three seeds for the anchor / sigma variants (added 2026-12-14)
+
+Same setting (K=128, 2000 steps, lr 2e-3, first 10 Thingi10K test shapes); seeds 0, 1, 2 for the default
+MoE (FPS anchors, spacing-based sigma_j) and the four variants it is compared with. Paired two-sided
+Wilcoxon signed-rank test on per-shape means over the 3 seeds (10 shapes); "W/T/L" = shapes where the
+variant is better / within 1% / worse than the default.
+
+| variant | CD-L1 x1e3 | F@0.01 | IoU | MAE-near x1e3 | W/T/L (CD) | p (CD) | p (IoU) |
+|---|---|---|---|---|---|---|---|
+| default (FPS, spacing sigma) | 7.89 | 0.773 | 0.891 | 3.65 | — | — | — |
+| constant sigma = 0.1 | **6.89** | **0.832** | **0.930** | **2.97** | 8 / 1 / 1 | **0.010** | **0.014** |
+| uniform anchors | 7.91 | 0.772 | 0.892 | 3.73 | 3 / 4 / 3 | 1.00 | 0.85 |
+| k-means anchors | 8.21 | 0.761 | 0.884 | 3.82 | 4 / 3 / 3 | 0.63 | 0.77 |
+| curvature-adaptive FPS | 8.19 | 0.763 | 0.877 | 3.91 | 1 / 1 / 8 | 0.064 | **0.014** |
+
+Seed variability (mean per-shape std over seeds, CD-L1 x1e3): default 0.23, uniform 0.25, k-means 0.16,
+curvature-adaptive FPS 0.32, constant sigma 0.13 — so the earlier "~0.3 is within noise" estimate was right.
+
+Findings
+1. Constant sigma = 0.1 is significantly better than the spacing-based initialization (-13% Chamfer,
+   better on 8/10 shapes, p = 0.010; all five metrics p <= 0.014). This is robust.
+2. Uniform random anchors are indistinguishable from FPS (p = 1.0).
+3. k-means is not significantly worse (p = 0.63); its higher mean comes mostly from one shape (509319).
+4. Curvature-adaptive FPS is worse than FPS on 8/10 shapes; significant for IoU (p = 0.014), borderline
+   for Chamfer (p = 0.064).
