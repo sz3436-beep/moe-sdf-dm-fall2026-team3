@@ -1,0 +1,15 @@
+
+\begin{abstract}
+Neural signed distance functions (SDFs) usually represent a shape with a single global network.
+We study a mixture-of-experts alternative in which $K$ local experts, anchored at sub-sampled
+surface points, each predict the tangent-plane distance plus a learned residual, and are blended
+by softmax attention whose logits are penalized by the distance to each anchor. We also examine
+strategies for selecting the anchors and a linear-attention variant whose query cost does not
+depend on $K$. On 20 shapes each from Thingi10K and ShapeNet, the mixture matches, but does not
+beat, a regular SDF network with the same number of parameters (Chamfer-$L_1$ $4.98$ vs.\ $5.11$
+and $4.89$ vs.\ $4.94\times10^{-3}$); it avoids the occasional optimization failures of the MLP on
+hard shapes and keeps improving as experts are added, at a query cost that grows linearly in $K$.
+Ablations show that distance modulation with renormalization is essential and that small, local
+experts work best on real meshes. The model is more sensitive to noisy normals than an MLP, and a
+positive-random-feature approximation of its attention fails in this sharp-attention regime.
+\end{abstract}
