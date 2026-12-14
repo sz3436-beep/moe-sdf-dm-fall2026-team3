@@ -6,12 +6,21 @@ Code and materials for the Data Mining (Fall 2026) final project of Team 3,
 "Mixture-of-Experts Signed Distance Fields". Every number in the report was produced
 with this repository; the Colab notebook `colab_drive_run.ipynb` runs all experiments.
 
-| Report section | Author | Code |
-|---|---|---|
-| 3.1-3.5 Base model, distance modulation, training objective | Chih-Yu Chen (cc5390) | `moe_sdf/model.py`, `penalties.py`, `losses.py`, `data.py`, `train.py`, `config.py` |
-| 3.6 Anchor selection | Leo Chen (zc2898) | `moe_sdf/anchors.py`, `anchor_metrics.py`, `experiments/anchor_selection.py` |
-| 3.7 Linear-attention variant | Luna Wang (xw3119) | `moe_sdf/linear_attention.py`, `benchmark_linear.py`, `docs/PartC.md` |
-| 4 Experiments, 5 Discussion, 6 Conclusion | Carrie Zhao (sz3436) | `moe_sdf/datasets.py`, `baseline.py`, `evaluate.py`, `experiments/*.py`, `colab_*.ipynb` |
+## Contributors
+
+Each team member wrote, and is responsible for, the code of their own part:
+
+| Member | Part | Report section | Code written by this member |
+|---|---|---|---|
+| Chih-Yu Chen (cc5390) | Base model and distance modulation | 3.1-3.5 | `moe_sdf/model.py`, `penalties.py`, `losses.py`, `data.py`, `train.py`, `config.py`, `tests/test_model.py`, `tests/test_data.py` |
+| Leo Chen (zc2898) | Sub-sampling (anchor selection) methods | 3.6 | `moe_sdf/anchors.py`, `anchor_metrics.py`, `experiments/anchor_selection.py`, `tests/test_anchors.py` |
+| Luna Wang (xw3119) | Linear-attention variant | 3.7 | `moe_sdf/linear_attention.py`, `benchmark_linear.py`, `tests/test_linear_attention.py`, `docs/PartC.md` |
+| Carrie Zhao (sz3436) | Experiments, evaluation and baseline comparison | 4-6 | `moe_sdf/datasets.py`, `baseline.py`, `evaluate.py`, `experiments/` (all other scripts), `colab_*.ipynb`, `tests/test_part_d.py`, `tests/test_evaluate.py` |
+
+The four parts were developed separately and merged into this repository by Carrie Zhao,
+so all commits are under her account; the table above, not the commit history, shows who
+wrote each part. Small changes to `train.py` were made when the experiments were connected
+to the base model.
 
 ## Reproducing the report
 
