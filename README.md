@@ -1,5 +1,7 @@
 # MoE-SDF: Mixture-of-Experts Signed Distance Fields
 
+Repository: https://github.com/sz3436-beep/moe-sdf-dm-fall2026-team3
+
 Code and materials for the Data Mining (Fall 2026) final project of Team 3,
 "Mixture-of-Experts Signed Distance Fields". Every number in the report was produced
 with this repository; the Colab notebook `colab_drive_run.ipynb` runs all experiments.
