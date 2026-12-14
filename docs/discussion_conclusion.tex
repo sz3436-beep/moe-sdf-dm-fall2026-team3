@@ -49,7 +49,7 @@ the lowest F-scores in our ShapeNet subset (0.78--0.88). Two observations sugges
 parameter, not the expert form, is the main lever here. Wider Gaussians ($\sigma_j\times2$,
 $\times4$) clearly hurt during tuning, and a constant small width $\sigma_j=0.1$ beats the
 spacing-based initialization of Sec.~\ref{sec:anchors} by 12\% (Table~\ref{tab:ablation}); sharper,
-more local attention is better on real meshes. This is the opposite of what Part~(b) observed on
+more local attention is better on real meshes. This is the opposite of what we observed in Sec.~\ref{sec:anchors} on
 synthetic shapes, where the spacing-based widths helped, and the choice of anchor method also
 mattered less on real meshes (uniform sampling was as good as FPS). Both differences are plausible
 consequences of real meshes having more fine detail than a box, cylinder or torus, but with one
@@ -79,5 +79,5 @@ Future work follows directly from these findings: since modulation already makes
 irrelevant, evaluating only the $k$ nearest anchors of each query (with a spatial index) would make
 the cost independent of $K$ without approximating the kernel; second-order or curvature-aware
 experts could address thin and highly curved regions; widths that adapt to local curvature rather
-than to anchor spacing could combine the strengths observed in Parts~(b) and~(d); and an
+than to anchor spacing could combine the strengths observed in Secs.~\ref{sec:anchors} and~\ref{sec:exp}; and an
 evaluation with more seeds and full ShapeNet categories would sharpen the comparison.

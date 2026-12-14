@@ -5,7 +5,7 @@
 We compare the MoE-SDF of Sec.~3.2--3.4 with a regular SDF network on two datasets, then study
 the effect of $K$, of each design switch of Table~\ref{tab:switches}, and of the linear-attention
 variant of Sec.~3.7. Code, raw results and the Colab notebooks that produced every number are in
-the Part~(d) repository.
+our code repository.
 
 \paragraph{Datasets.}
 \emph{Thingi10K.} The repository~\cite{thingi10k} contains many broken meshes, so we keep only closed, solid,
@@ -229,14 +229,14 @@ penalty, the Chamfer error rises by 50--60\%. Its exact form matters little (per
 Gaussian and polynomial penalties are within noise), but renormalizing after modulation does
 (+13\% error without it), as anticipated in Remark~2.
 (ii)~\emph{Width of the experts.} A constant, small $\sigma_j=0.1$ beats the spacing-based
-initialization of Part~(b) by 12\%, consistent with the tuning result that wider Gaussians hurt:
+initialization of Sec.~\ref{sec:anchors} by 12\%, consistent with the tuning result that wider Gaussians hurt:
 the spacing rule produces experts that are too wide for these shapes.
 (iii)~\emph{Independent residual networks} are the most accurate variant ($-22\%$ Chamfer) but use
 $12\times$ the parameters; the shared, context-conditioned residual is what makes MoE
 parameter-competitive with the MLP.
 (iv)~\emph{Anchor selection} has little effect on these meshes: uniform sampling is as good as FPS,
 and $k$-means and curvature-adaptive FPS are slightly worse. This does not reproduce the advantage
-of FPS that Part~(b) observed on synthetic shapes; with 10 shapes and one seed the ranking among
+of FPS observed on synthetic shapes in Sec.~\ref{sec:anchors}; with 10 shapes and one seed the ranking among
 the four methods is within noise.
 (v)~The \emph{surface loss} is essential (+50\% error without it); the Eikonal term and a learned
 temperature help a little, and tying the keys to the anchors hurts.
@@ -265,7 +265,7 @@ cached, $m=512$ & 191 & 0.04 & 1.23 & 213 & 0.048 & 1.41\\
 \end{tabular}
 \end{table}
 
-Table~\ref{tab:linear} evaluates Part~(c) on both datasets. With exact attention the
+Table~\ref{tab:linear} evaluates the linear-attention variant on both datasets. With exact attention the
 shared-basis model reconstructs well, though less accurately than the full MoE (Chamfer 5.64 vs.\
 4.98 on Thingi10K and 6.45 vs.\ 4.89 on ShapeNet, on a 5-shape subset), and because its residual is
 a single network evaluated once per query it is already ${\approx}20\times$ faster than MoE
