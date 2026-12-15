@@ -1,0 +1,44 @@
+{
+  "stage": "run",
+  "data": [
+    "data/thingi10k"
+  ],
+  "variants": [
+    "moe",
+    "mlp_param"
+  ],
+  "K": [
+    128
+  ],
+  "seeds": [
+    0
+  ],
+  "max_shapes": 10,
+  "shape_ids": null,
+  "exclude_ids": [
+    "777037",
+    "472118",
+    "762975"
+  ],
+  "sigma_scale": 1.0,
+  "normal_noise_deg": 0.0,
+  "normal_flip_frac": 0.1,
+  "tag": "_flip10",
+  "no_summary": true,
+  "steps": 2000,
+  "lr": 0.002,
+  "batch_volume": 2048,
+  "anchor_method": "fps",
+  "mlp_layers": 8,
+  "linear_m": [
+    64,
+    128,
+    512
+  ],
+  "linear_rank": 16,
+  "res": 128,
+  "device": "auto",
+  "out": "results/normals",
+  "save_models": false,
+  "verbose": false
+}

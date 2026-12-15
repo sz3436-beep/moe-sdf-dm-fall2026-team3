@@ -1,6 +1,11 @@
 # Results
 
-Each folder holds the results behind one part of the report.
+Each folder holds the results behind one part of the report. `results.csv` has one row per
+run (shape x model variant x K x seed) with every metric; `summary.md` is the table printed
+from it; `run_config.json` is the command-line configuration of the last run written to that
+folder. Summaries and paired tests can be regenerated with
+`python -m experiments.main_comparison --stage summary --out results/<folder>` and
+`python -m experiments.analyze_main --csv results/<folder>/results.csv`.
 
 | Folder | Report |
 |---|---|
